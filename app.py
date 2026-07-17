@@ -21,30 +21,31 @@ st.set_page_config(
 
 
 # =====================================================
-# LOAD ENVIRONMENT VARIABLES
+# API CONFIGURATION
 # =====================================================
 
 load_dotenv()
 
 
-GROQ_API_KEY = os.getenv(
-    "GROQ_API_KEY"
-)
+if "GROQ_API_KEY" in st.secrets:
+
+    GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
+
+else:
+
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
 
 
 if not GROQ_API_KEY:
 
     st.error(
-        "❌ GROQ_API_KEY not found. Add it in .env file."
+        "❌ GROQ_API_KEY missing. Add it in .env or Streamlit Secrets."
     )
 
     st.stop()
 
 
-
-# =====================================================
-# GROQ CLIENT
-# =====================================================
 
 client = Groq(
     api_key=GROQ_API_KEY
@@ -53,7 +54,7 @@ client = Groq(
 
 
 # =====================================================
-# CUSTOM CSS
+# CSS
 # =====================================================
 
 st.markdown(
@@ -77,16 +78,6 @@ color:#64748b;
 }
 
 
-.block {
-
-background:#f8fafc;
-padding:20px;
-border-radius:15px;
-border:1px solid #e2e8f0;
-
-}
-
-
 </style>
 
 """,
@@ -106,7 +97,7 @@ st.markdown(
 
 
 st.markdown(
-    "<div class='subtitle'>AI powered ATS resume screening system</div>",
+    "<div class='subtitle'>AI based ATS Resume Screening System</div>",
     unsafe_allow_html=True
 )
 
@@ -119,32 +110,26 @@ st.markdown(
 with st.sidebar:
 
 
-    st.header(
-        "⚙️ Job Requirements"
-    )
+    st.header("⚙️ Job Requirements")
 
 
     domain = st.text_input(
-        "Required Domain",
+        "Target Domain",
         placeholder="Example: Data Science"
     )
 
 
     skills = st.text_area(
-
         "Required Skills",
 
         placeholder="""
-
 Python
 SQL
 Machine Learning
 AWS
 Power BI
-
 """
     )
-
 
 
     uploaded_files = st.file_uploader(
@@ -161,8 +146,7 @@ Power BI
     )
 
 
-
-    analyze = st.button(
+    analyze_btn = st.button(
 
         "🚀 Analyze Resumes",
 
@@ -178,31 +162,24 @@ Power BI
 
 def extract_pdf_text(file):
 
-    text = ""
-
+    text=""
 
     try:
 
         with pdfplumber.open(file) as pdf:
 
-
             for page in pdf.pages:
 
+                content = page.extract_text()
 
-                page_text = page.extract_text()
+                if content:
 
-
-                if page_text:
-
-                    text += page_text + "\n"
-
+                    text += content + "\n"
 
 
     except Exception as e:
 
-
-        text = str(e)
-
+        text=str(e)
 
 
     return text
@@ -212,20 +189,15 @@ def extract_pdf_text(file):
 
 def extract_docx_text(file):
 
-
     text=""
-
 
     try:
 
-
         document = docx.Document(file)
-
 
         for para in document.paragraphs:
 
             text += para.text + "\n"
-
 
 
     except Exception as e:
@@ -233,8 +205,31 @@ def extract_docx_text(file):
         text=str(e)
 
 
-
     return text
+
+
+
+# =====================================================
+# SCORE BASED DECISION
+# =====================================================
+
+def get_recommendation(score):
+
+
+    if score >= 85:
+
+        return "✅ Shortlist"
+
+
+    elif score >= 70:
+
+        return "⚠️ Consider"
+
+
+    else:
+
+        return "❌ Reject"
+
 
 
 
@@ -253,9 +248,9 @@ def analyze_resume(
 
 You are an expert ATS recruiter.
 
-Analyze the resume.
+Analyze the candidate resume.
 
-Required Domain:
+Job Domain:
 
 {domain}
 
@@ -272,15 +267,10 @@ Resume:
 
 
 
-Return ONLY JSON.
-
-No markdown.
-No explanation.
-
+Return ONLY valid JSON.
 
 
 Format:
-
 
 {{
 "name":"",
@@ -290,12 +280,10 @@ Format:
 "missing_skills":[],
 "good_points":[],
 "weakness":[],
-"recommendation":"",
 "summary":""
 }}
 
 """
-
 
 
     try:
@@ -303,7 +291,8 @@ Format:
 
         response = client.chat.completions.create(
 
-            model="llama-3.3-70b-versatile",
+
+            model="llama-3.1-8b-instant",
 
 
             messages=[
@@ -313,7 +302,7 @@ Format:
                     "role":"system",
 
                     "content":
-                    "Return only valid JSON."
+                    "Return only JSON."
 
                 },
 
@@ -342,8 +331,7 @@ Format:
 
 
 
-        output = response.choices[0].message.content
-
+        output=response.choices[0].message.content
 
 
         return json.loads(output)
@@ -351,7 +339,6 @@ Format:
 
 
     except Exception as e:
-
 
 
         return {
@@ -369,57 +356,44 @@ Format:
 
             "good_points":[],
 
-            "weakness":[
+            "weakness":[str(e)],
 
-                str(e)
-
-            ],
-
-            "recommendation":
-            "Manual Review",
-
-
-            "summary":
-            "AI processing failed"
+            "summary":"AI analysis failed"
 
         }
 
 
 
 # =====================================================
-# PROCESS RESUMES
+# ANALYSIS
 # =====================================================
 
 
-if analyze:
+if analyze_btn:
 
 
     if not uploaded_files:
 
-
         st.warning(
-            "Please upload resumes."
+            "Upload resumes first."
         )
 
 
     elif not domain:
 
-
         st.warning(
-            "Please enter domain."
+            "Enter job domain."
         )
 
 
     elif not skills:
 
-
         st.warning(
-            "Please enter skills."
+            "Enter required skills."
         )
 
 
     else:
-
 
 
         results=[]
@@ -436,9 +410,7 @@ if analyze:
 
 
             status.info(
-
                 f"Analyzing {file.name}"
-
             )
 
 
@@ -446,20 +418,19 @@ if analyze:
             if file.name.lower().endswith(".pdf"):
 
 
-                text = extract_pdf_text(file)
-
+                resume_text = extract_pdf_text(file)
 
 
             else:
 
 
-                text = extract_docx_text(file)
+                resume_text = extract_docx_text(file)
 
 
 
             result = analyze_resume(
 
-                text,
+                resume_text,
 
                 domain,
 
@@ -468,8 +439,38 @@ if analyze:
             )
 
 
-
             result["file"]=file.name
+
+
+
+            try:
+
+                result["match_percentage"] = int(
+
+                    str(
+                        result.get(
+                            "match_percentage",
+                            0
+                        )
+                    )
+                    .replace("%","")
+
+                )
+
+
+            except:
+
+                result["match_percentage"]=0
+
+
+
+            # Score based decision
+
+            result["recommendation"] = get_recommendation(
+
+                result["match_percentage"]
+
+            )
 
 
 
@@ -491,35 +492,6 @@ if analyze:
 
 
 
-        # Convert scores
-
-        for item in results:
-
-
-            try:
-
-                item["match_percentage"] = int(
-
-                    str(
-                        item.get(
-                            "match_percentage",
-                            0
-                        )
-                    )
-                    .replace("%","")
-
-                )
-
-
-            except:
-
-
-                item["match_percentage"]=0
-
-
-
-        # Ranking
-
         results.sort(
 
             key=lambda x:x["match_percentage"],
@@ -530,24 +502,19 @@ if analyze:
 
 
 
-        st.session_state.results = results
+        st.session_state.results=results
 
 
 
 # =====================================================
-# DISPLAY RESULTS
+# DISPLAY
 # =====================================================
 
 
 if "results" in st.session_state:
 
 
-
-    results = st.session_state.results
-
-
-
-    st.divider()
+    results=st.session_state.results
 
 
 
@@ -571,15 +538,7 @@ if "results" in st.session_state:
 
             r for r in results
 
-            if "hire"
-
-            in r.get(
-
-                "recommendation",
-
-                ""
-
-            ).lower()
+            if r["match_percentage"] >= 85
 
         ]
 
@@ -619,8 +578,11 @@ if "results" in st.session_state:
 
 
 
+    st.divider()
+
+
     st.header(
-        "🏆 Resume Rankings"
+        "🏆 Resume Ranking"
     )
 
 
@@ -661,7 +623,6 @@ if "results" in st.session_state:
         ):
 
 
-
             left,right = st.columns(2)
 
 
@@ -671,7 +632,7 @@ if "results" in st.session_state:
 
                 st.metric(
 
-                    "Match",
+                    "Match Score",
 
                     f"{result['match_percentage']}%"
 
@@ -715,9 +676,7 @@ if "results" in st.session_state:
             with right:
 
 
-                st.subheader(
-                    "Summary"
-                )
+                st.subheader("Summary")
 
 
                 st.write(
@@ -735,6 +694,7 @@ if "results" in st.session_state:
                 "💪 Strong Skills"
             )
 
+
             st.write(
 
                 result.get(
@@ -749,6 +709,7 @@ if "results" in st.session_state:
             st.subheader(
                 "❌ Missing Skills"
             )
+
 
             st.write(
 
@@ -765,6 +726,7 @@ if "results" in st.session_state:
                 "⚠️ Weakness"
             )
 
+
             st.write(
 
                 result.get(
@@ -779,11 +741,9 @@ if "results" in st.session_state:
     st.divider()
 
 
-
     st.subheader(
         "📥 Export Report"
     )
-
 
 
     df=pd.DataFrame(results)
@@ -792,13 +752,13 @@ if "results" in st.session_state:
 
     st.download_button(
 
-        label="Download CSV",
+        "Download CSV",
 
-        data=df.to_csv(index=False),
+        df.to_csv(index=False),
 
-        file_name="resume_analysis.csv",
+        "resume_analysis.csv",
 
-        mime="text/csv",
+        "text/csv",
 
         use_container_width=True
 
