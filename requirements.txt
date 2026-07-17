@@ -1,0 +1,10 @@
+streamlit
+groq
+pdfplumber
+python-docx
+pandas
+python-dotenv
+
+
+# Install everything using:
+pip install -r requirements.txt
